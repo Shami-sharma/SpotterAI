@@ -11,6 +11,12 @@ export interface Checkpoint {
   snowInPerHour: number;
   risk: RiskLevel;
   summary: string;
+  latitude?: number;
+  longitude?: number;
+  estimatedArrivalTime?: string;
+  forecastAvailable?: boolean;
+  forecastTimestamp?: string | null;
+  temperatureF?: number | null;
 }
 
 export interface Route {

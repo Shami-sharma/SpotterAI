@@ -4,6 +4,27 @@
 @tailwind components;
 @tailwind utilities;
 
+.api-error {
+  border: 1px solid #f2b8bd;
+  background: #fff2f3;
+  color: #8f2639;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.api-empty {
+  border: 1px dashed #bfd0df;
+  background: #fff;
+  border-radius: 12px;
+  padding: 24px;
+  color: #718397;
+  text-align: center;
+  font-size: 13px;
+}
+
 :root { font-family: 'DM Sans', sans-serif; color: #14283b; background: #f5f8fb; font-synthesis: none; text-rendering: optimizeLegibility; }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }

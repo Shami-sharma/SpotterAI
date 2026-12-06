@@ -9,6 +9,8 @@ export interface WeatherSnapshot {
   rainInPerHour: number;
   snowInPerHour: number;
   risk: RiskLevel;
+  timestamp?: string | null;
+  forecastAvailable?: boolean;
 }
 
 export interface WeatherMetric {
