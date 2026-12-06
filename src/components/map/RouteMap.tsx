@@ -64,7 +64,7 @@ export function RouteMap({ routes, selectedRoute, onRouteSelect }: RouteMapProps
           ))}
           {routes.flatMap((route) => route.checkpoints.map((checkpoint) => (
             <CheckpointMarker key={checkpoint.id} checkpoint={checkpoint} onSelect={setActiveCheckpoint} />
-          ))}
+          )))}
         </MapContainer>
         <div className="map-legend">
           <div className="legend-title">Route layers</div>
