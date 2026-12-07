@@ -1,0 +1,10 @@
+project_id = "spotter-ai"
+
+[functions.routes-generate]
+verify_jwt = false
+
+[functions.weather-forecast]
+verify_jwt = false
+
+[functions.recommendations-rank]
+verify_jwt = false

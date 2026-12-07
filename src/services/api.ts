@@ -1,7 +1,18 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') || '/api';
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+
+function endpointUrl(path: string): string {
+  const base = SUPABASE_URL?.replace(/\/$/, '');
+  if (!base || !SUPABASE_ANON_KEY) {
+    throw new Error('Backend is not configured. Supabase URL and anon key are required.');
+  }
+  return `${base}/functions/v1/${path}`;
+}
 
 export async function getApi<T>(path: string): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`);
+  const response = await fetch(endpointUrl(path), {
+    headers: { Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+  });
   const data = await response.json().catch(() => null) as T | { detail?: string; error?: string | { message?: string } } | null;
   if (!response.ok) {
     const errorData = data as { detail?: string; error?: string | { message?: string } } | null;
@@ -14,9 +25,12 @@ export async function getApi<T>(path: string): Promise<T> {
 }
 
 export async function postApi<TResponse, TBody>(path: string, body: TBody): Promise<TResponse> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(endpointUrl(path), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      'Content-Type': 'application/json',
+    },
     body: JSON.stringify(body),
   });
   const data = await response.json().catch(() => null) as TResponse | { detail?: string; error?: string | { message?: string } } | null;
