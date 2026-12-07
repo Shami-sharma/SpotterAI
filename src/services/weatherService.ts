@@ -19,8 +19,15 @@ interface ForecastResponse {
 }
 
 function normalizeRisk(risk: BackendRisk | null): WeatherSnapshot['risk'] {
+  const mapping: Record<BackendRisk, WeatherSnapshot['risk']> = {
+    LOW: 'Low',
+    MODERATE: 'Moderate',
+    HIGH: 'High',
+    SEVERE: 'Severe',
+    NO_TRAVEL: 'No Travel',
+  };
   if (!risk) return 'Low';
-  return { LOW: 'Low', MODERATE: 'Moderate', HIGH: 'High', SEVERE: 'Severe', NO_TRAVEL: 'No Travel' }[risk];
+  return mapping[risk];
 }
 
 function formatForecastLabel(timestamp: string | null, hour: number): string {

@@ -55,7 +55,14 @@ export interface RouteRecommendation {
 }
 
 function normalizeRisk(risk: BackendRisk): Route['safetyStatus'] {
-  return { LOW: 'Low', MODERATE: 'Moderate', HIGH: 'High', SEVERE: 'Severe', NO_TRAVEL: 'No Travel' }[risk];
+  const mapping: Record<BackendRisk, Route['safetyStatus']> = {
+    LOW: 'Low',
+    MODERATE: 'Moderate',
+    HIGH: 'High',
+    SEVERE: 'Severe',
+    NO_TRAVEL: 'No Travel',
+  };
+  return mapping[risk];
 }
 
 function formatEta(iso: string): string {

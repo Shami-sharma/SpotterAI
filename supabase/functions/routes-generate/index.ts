@@ -227,7 +227,7 @@ Deno.serve(async (req: Request) => {
     const [originPoint, destinationPoint] = await Promise.all([geocode(origin), geocode(destination)]);
     const coordinatesParam = `${originPoint[0]},${originPoint[1]};${destinationPoint[0]},${destinationPoint[1]}`;
     const routingData = await fetchJson(
-      `https://router.project-osrm.org/route/v1/driving/${encodeURIComponent(coordinatesParam)}?alternatives=true&steps=false&geometries=geojson&overview=full`,
+      `https://router.project-osrm.org/route/v1/driving/${coordinatesParam}?alternatives=true&steps=false&geometries=geojson&overview=full`,
     );
     if (routingData?.code !== 'Ok' || !Array.isArray(routingData?.routes) || !routingData.routes.length) {
       return json({ success: false, error: { code: 'PROVIDER_UNAVAILABLE', message: 'Routing provider returned no usable routes.' } }, 502);
@@ -308,7 +308,8 @@ Deno.serve(async (req: Request) => {
     }
 
     return json({ success: true, routes, recommendation: { route_id: routes[0].id, reason: 'See /recommendations/rank/ for full ranking.' } });
-  } catch (_error) {
-    return json({ success: false, error: { code: 'PROVIDER_UNAVAILABLE', message: 'Routing or weather provider is unavailable.' } }, 502);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown provider error';
+    return json({ success: false, error: { code: 'PROVIDER_UNAVAILABLE', message: `Routing or weather provider is unavailable: ${message}` } }, 502);
   }
 });

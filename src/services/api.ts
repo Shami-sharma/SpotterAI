@@ -6,7 +6,8 @@ function endpointUrl(path: string): string {
   if (!base || !SUPABASE_ANON_KEY) {
     throw new Error('Backend is not configured. Supabase URL and anon key are required.');
   }
-  return `${base}/functions/v1/${path}`;
+  const slug = path.replace(/^\/+|\/+$/g, '').replace(/\//g, '-');
+  return `${base}/functions/v1/${slug}`;
 }
 
 export async function getApi<T>(path: string): Promise<T> {
