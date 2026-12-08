@@ -1,7 +1,9 @@
+const DJANGO_BASE_URL = (import.meta.env.VITE_DJANGO_API_URL as string | undefined)?.replace(/\/$/, '');
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '')
   || 'https://enejdjcogrgrnrkcxfxq.supabase.co';
 
 function endpointUrl(path: string): string {
+  if (DJANGO_BASE_URL) return `${DJANGO_BASE_URL}${path}`;
   const slug = path.replace(/^\/+|\/+$/g, '').replace(/\//g, '-');
   return `${SUPABASE_URL}/functions/v1/${slug}`;
 }
