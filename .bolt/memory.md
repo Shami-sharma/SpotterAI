@@ -4,6 +4,7 @@
 
 - App: **Spotter AI** — a marine/fishing spotter dashboard (route planning + conditions).
 - Core features: fixed sidebar navigation, independently scrolling dashboard content, interactive route map, weather overview, route comparison, forecast tools.
+- Flow includes geocoding of location names into coordinates, route generation between locations, and per-route weather checkpoints.
 
 ## Brand personality & voice
 
@@ -17,9 +18,13 @@
 ## Decisions, constraints & rationale
 
 - Framework: Vite + React.
-- Current preview builds with no browser errors.
+- Original local Django backend was replaced (folder kept untouched for local dev) after "Failed to fetch" errors from the app calling a non-running local address.
+- Backend now: three Supabase edge functions — route planning, weather forecast, route ranking — with the frontend pointed at them. URLs are built dynamically (a double-slash path bug was fixed).
+- Geocoding uses **Open-Meteo's geocoding API**: Nominatim and Photon both reject/block cloud-server IPs, so public OSM-based geocoders are not viable server-side. Weather data via Open-Meteo works from functions.
+- Error messages for provider failures include the provider host to ease debugging.
+- Verified end to end: e.g. New York → Boston returns 2 routes with 9 weather checkpoints each; build passes with no browser errors.
 
 ## Open questions & assumptions
 
 - Assumed "Spotter AI" targets anglers/boaters planning routes around weather; confirm audience and domain details.
-- Map/data provider, styling direction, and whether routes are user-created or AI-suggested are not yet established.
+- Map tile/data provider and styling direction not yet established; whether routes are user-created or AI-suggested is unclear (ranking function implies AI scoring).
