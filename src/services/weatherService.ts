@@ -1,5 +1,5 @@
 import type { WeatherSnapshot } from '@/types/weather';
-import { getApi, postApi } from './api';
+import { postApi } from './api';
 
 type BackendRisk = 'LOW' | 'MODERATE' | 'HIGH' | 'SEVERE' | 'NO_TRAVEL';
 
@@ -58,7 +58,4 @@ export async function getWeatherForecast(latitude: number, longitude: number): P
   }));
 }
 
-export async function getWeatherCheckpoints(routeId?: string): Promise<unknown> {
-  const query = routeId ? `?route_id=${encodeURIComponent(routeId)}` : '';
-  return getApi<unknown>(`/weather/checkpoints/${query}`);
-}
+export async function getWeatherForecast(latitude: number, longitude: number): Promise<WeatherSnapshot[]> {
