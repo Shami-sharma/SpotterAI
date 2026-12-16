@@ -49,8 +49,8 @@ function applyLoadRule(risk: string, windMph: number | null, loadLbs: number): s
   let required = risk;
   if (windMph >= 55) required = 'NO_TRAVEL';
   else if (windMph >= 45 && loadLbs > 30000) required = 'NO_TRAVEL';
-  else if (windMph >= 35 && windMph < 45 && loadLbs > 40000 && RISK_SCORE[risk] < RISK_SCORE.SEVERE) required = 'SEVERE';
-  return RISK_SCORE[required] > RISK_SCORE[risk] ? required : risk;
+  else if (windMph >= 35 && windMph < 45 && loadLbs > 40000 && (RISK_SCORE[risk] ?? -1) < RISK_SCORE.SEVERE) required = 'SEVERE';
+  return (RISK_SCORE[required] ?? -1) > (RISK_SCORE[risk] ?? -1) ? required : risk;
 }
 
 function haversineMiles(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -60,14 +60,6 @@ function haversineMiles(lat1: number, lon1: number, lat2: number, lon2: number):
   const dLambda = ((lon2 - lon1) * Math.PI) / 180;
   const a = Math.sin(dPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) ** 2;
   return 2 * EARTH_RADIUS_MILES * Math.asin(Math.min(1, Math.sqrt(a)));
-}
-
-function routeDistanceMiles(coordinates: [number, number][]): number {
-  let total = 0;
-  for (let i = 1; i < coordinates.length; i++) {
-    total += haversineMiles(coordinates[i - 1][1], coordinates[i - 1][0], coordinates[i][1], coordinates[i][0]);
-  }
-  return total;
 }
 
 function interpolateCoordinate(coordinates: [number, number][], targetMiles: number): { lon: number; lat: number; actual: number } | null {
@@ -88,7 +80,7 @@ function interpolateCoordinate(coordinates: [number, number][], targetMiles: num
   return { lon, lat, actual: cumulative };
 }
 
-async function fetchJson(url: string, init?: RequestInit): Promise<any> {
+async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
   const response = await fetch(url, init);
   if (!response.ok) throw new Error(`Provider responded ${response.status}`);
   return response.json();
@@ -100,8 +92,14 @@ async function geocode(query: string): Promise<[number, number]> {
   url.searchParams.set('format', 'json');
   url.searchParams.set('limit', '1');
   const data = await fetchJson(url.toString(), { headers: { 'User-Agent': 'SpotterAI/1.0' } });
-  if (!Array.isArray(data) || !data.length) throw new Error(`No geocoding result found for '${query}'.`);
-  return [Number(data[0].lon), Number(data[0].lat)];
+  const results = Array.isArray(data) ? data.filter(isRecord) : [];
+  if (!results.length) throw new Error(`No geocoding result found for '${query}'.`);
+  const longitude = Number(results[0].lon);
+  const latitude = Number(results[0].lat);
+  if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) {
+    throw new Error(`Geocoding provider returned invalid coordinates for '${query}'.`);
+  }
+  return [longitude, latitude];
 }
 
 interface HourlyData {
@@ -110,6 +108,62 @@ interface HourlyData {
   precipitation?: (number | null)[];
   snowfall?: (number | null)[];
   wind_speed_10m?: (number | null)[];
+}
+
+interface WeatherCheckpoint {
+  id: string;
+  route_id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  distance_from_origin_miles: number;
+  estimated_arrival_time: string;
+  miles: number;
+  coordinates: [number, number];
+  wind_mph: number | null;
+  rain_in_per_hour: number | null;
+  snow_in_per_hour: number | null;
+  temperature_f: number | null;
+  forecast_available: boolean;
+  forecast_timestamp: string | null;
+  wind_risk: string;
+  rain_risk: string;
+  snow_risk: string;
+  risk: string;
+  summary: string;
+}
+
+interface GeneratedRoute {
+  id: string;
+  name: string;
+  distance_miles: number;
+  duration_minutes: number;
+  eta: string;
+  geometry: [number, number][];
+  checkpoints: WeatherCheckpoint[];
+  statistics: ReturnType<typeof calculateStatistics>;
+  safety_status: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isStringSeries(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function isNumberSeries(value: unknown): value is (number | null)[] {
+  return Array.isArray(value) && value.every((item) => item === null || typeof item === 'number');
+}
+
+function isCoordinateArray(value: unknown): value is [number, number][] {
+  return Array.isArray(value) && value.every(
+    (coordinate) => Array.isArray(coordinate)
+      && coordinate.length === 2
+      && typeof coordinate[0] === 'number'
+      && typeof coordinate[1] === 'number',
+  );
 }
 
 async function fetchHourly(latitude: number, longitude: number): Promise<HourlyData> {
@@ -123,8 +177,17 @@ async function fetchHourly(latitude: number, longitude: number): Promise<HourlyD
   url.searchParams.set('forecast_days', '2');
   url.searchParams.set('timezone', 'UTC');
   const data = await fetchJson(url.toString());
-  if (!data?.hourly?.time) throw new Error('Provider returned no hourly forecast');
-  return data.hourly as HourlyData;
+  if (!isRecord(data) || !isRecord(data.hourly) || !isStringSeries(data.hourly.time)) {
+    throw new Error('Provider returned no hourly forecast');
+  }
+  const hourly = data.hourly;
+  return {
+    time: hourly.time,
+    temperature_2m: isNumberSeries(hourly.temperature_2m) ? hourly.temperature_2m : undefined,
+    precipitation: isNumberSeries(hourly.precipitation) ? hourly.precipitation : undefined,
+    snowfall: isNumberSeries(hourly.snowfall) ? hourly.snowfall : undefined,
+    wind_speed_10m: isNumberSeries(hourly.wind_speed_10m) ? hourly.wind_speed_10m : undefined,
+  };
 }
 
 function parseHourlyTimestamp(value: string): number | null {
@@ -147,26 +210,35 @@ function weatherAt(hourly: HourlyData, targetMs: number) {
   }
   const nearest = validIndexes.reduce((best, i) => (Math.abs((times[i] as number) - targetMs) < Math.abs((times[best] as number) - targetMs) ? i : best));
   const snowfallCm = valueAt(hourly.snowfall, nearest);
+  const wind = valueAt(hourly.wind_speed_10m, nearest);
+  const rain = valueAt(hourly.precipitation, nearest);
+  const snow = snowfallCm === null ? null : Math.round((snowfallCm / 2.54) * 10000) / 10000;
   return {
-    forecast_available: true,
+    forecast_available: wind !== null && rain !== null && snow !== null,
     timestamp: new Date(times[nearest] as number).toISOString(),
-    wind_speed_mph: valueAt(hourly.wind_speed_10m, nearest),
-    rain_in_per_hour: valueAt(hourly.precipitation, nearest),
-    snow_in_per_hour: snowfallCm === null ? null : Math.round((snowfallCm / 2.54) * 10000) / 10000,
+    wind_speed_mph: wind,
+    rain_in_per_hour: rain,
+    snow_in_per_hour: snow,
     temperature_f: valueAt(hourly.temperature_2m, nearest),
   };
 }
 
-function calculateStatistics(totalDistanceMiles: number, checkpoints: any[]) {
-  const totals: Record<string, number> = { LOW: 0, MODERATE: 0, HIGH: 0, SEVERE: 0, NO_TRAVEL: 0 };
+function calculateStatistics(totalDistanceMiles: number, checkpoints: WeatherCheckpoint[]) {
+  const totals: Record<string, number> = { LOW: 0, MODERATE: 0, HIGH: 0, SEVERE: 0, NO_TRAVEL: 0, UNKNOWN: 0 };
   let previous = 0;
+  let unknownMiles = 0;
   for (const checkpoint of checkpoints) {
     const segment = Math.max(0, Number(checkpoint.distance_from_origin_miles) - previous);
     totals[checkpoint.risk] += segment;
+    if (!checkpoint.forecast_available) unknownMiles += segment;
     previous = Number(checkpoint.distance_from_origin_miles);
   }
   const finalSegment = Math.max(0, totalDistanceMiles - previous);
-  if (finalSegment > 0 && checkpoints.length) totals[checkpoints[checkpoints.length - 1].risk] += finalSegment;
+  if (finalSegment > 0 && checkpoints.length) {
+    const lastCheckpoint = checkpoints[checkpoints.length - 1];
+    totals[lastCheckpoint.risk] += finalSegment;
+    if (!lastCheckpoint.forecast_available) unknownMiles += finalSegment;
+  }
 
   const riskMiles = Object.values(totals).reduce((a, b) => a + b, 0);
   if (riskMiles < totalDistanceMiles) {
@@ -176,10 +248,10 @@ function calculateStatistics(totalDistanceMiles: number, checkpoints: any[]) {
     for (const key of Object.keys(totals)) totals[key] *= scale;
   }
 
-  const score = totalDistanceMiles
-    ? Object.entries(totals).reduce((sum, [risk, miles]) => sum + miles * RISK_SCORE[risk], 0) / totalDistanceMiles
-    : 0;
-  let maxRisk = 'LOW';
+  const score = totalDistanceMiles && !unknownMiles
+    ? Object.entries(totals).reduce((sum, [risk, miles]) => risk === 'UNKNOWN' ? sum : sum + miles * RISK_SCORE[risk], 0) / totalDistanceMiles
+    : null;
+  let maxRisk = unknownMiles > 0 ? 'UNKNOWN' : 'LOW';
   for (const risk of ['MODERATE', 'HIGH', 'SEVERE', 'NO_TRAVEL']) {
     if (totals[risk] > 0) maxRisk = risk;
   }
@@ -189,7 +261,8 @@ function calculateStatistics(totalDistanceMiles: number, checkpoints: any[]) {
     high_miles: Math.round(totals.HIGH * 100) / 100,
     severe_miles: Math.round(totals.SEVERE * 100) / 100,
     no_travel_miles: Math.round(totals.NO_TRAVEL * 100) / 100,
-    average_risk_score: Math.round(score * 100) / 100,
+    unknown_miles: Math.round(unknownMiles * 100) / 100,
+    average_risk_score: score === null ? null : Math.round(score * 100) / 100,
     maximum_risk_category: maxRisk,
   };
 }
@@ -199,7 +272,8 @@ Deno.serve(async (req: Request) => {
   try {
     if (req.method !== 'POST') return json({ success: false, error: { message: 'Use POST.' } }, 405);
 
-    const body = await req.json().catch(() => null);
+    const parsedBody: unknown = await req.json().catch(() => null);
+    const body = isRecord(parsedBody) ? parsedBody : {};
     const origin = String(body?.origin ?? '').trim();
     const destination = String(body?.destination ?? '').trim();
     const loadWeight = Number(body?.load_weight);
@@ -229,15 +303,18 @@ Deno.serve(async (req: Request) => {
     const routingData = await fetchJson(
       `https://router.project-osrm.org/route/v1/driving/${encodeURIComponent(coordinatesParam)}?alternatives=true&steps=false&geometries=geojson&overview=full`,
     );
-    if (routingData?.code !== 'Ok' || !Array.isArray(routingData?.routes) || !routingData.routes.length) {
+    const providerRoutes = isRecord(routingData) && Array.isArray(routingData.routes)
+      ? routingData.routes.filter(isRecord)
+      : [];
+    if (!isRecord(routingData) || routingData.code !== 'Ok' || !providerRoutes.length) {
       return json({ success: false, error: { code: 'PROVIDER_UNAVAILABLE', message: 'Routing provider returned no usable routes.' } }, 502);
     }
 
-    const routes: any[] = [];
+    const routes: GeneratedRoute[] = [];
     let index = 0;
-    for (const providerRoute of routingData.routes.slice(0, 3)) {
-      const geometry: [number, number][] | undefined = providerRoute?.geometry?.coordinates;
-      if (!geometry?.length) continue;
+    for (const providerRoute of providerRoutes.slice(0, 3)) {
+      const geometry = isRecord(providerRoute.geometry) ? providerRoute.geometry.coordinates : null;
+      if (!isCoordinateArray(geometry) || !geometry.length) continue;
       index += 1;
 
       const distanceMiles = Number(providerRoute.distance) * MILES_PER_METER;
@@ -250,7 +327,7 @@ Deno.serve(async (req: Request) => {
       }
 
       const routeHourly = await fetchHourly(originPoint[1], originPoint[0]);
-      const checkpoints: any[] = [];
+      const checkpoints: WeatherCheckpoint[] = [];
       let checkpointIndex = 0;
       for (const checkpointDistance of spacingList) {
         checkpointIndex += 1;
@@ -264,7 +341,7 @@ Deno.serve(async (req: Request) => {
         const snow = weather.snow_in_per_hour;
         const risk = weather.forecast_available
           ? applyLoadRule(combinedRisk(classifyWind(wind), classifyRain(rain), classifySnow(snow)), wind, loadWeight)
-          : 'LOW';
+          : applyLoadRule('UNKNOWN', wind, loadWeight);
         checkpoints.push({
           id: `${routeId}_checkpoint_${checkpointIndex}`,
           route_id: routeId,
@@ -308,7 +385,7 @@ Deno.serve(async (req: Request) => {
     }
 
     return json({ success: true, routes, recommendation: { route_id: routes[0].id, reason: 'See /recommendations/rank/ for full ranking.' } });
-  } catch (_error) {
+  } catch {
     return json({ success: false, error: { code: 'PROVIDER_UNAVAILABLE', message: 'Routing or weather provider is unavailable.' } }, 502);
   }
 });

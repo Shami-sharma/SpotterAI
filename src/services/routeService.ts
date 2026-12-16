@@ -1,7 +1,7 @@
 import type { Route, RouteSearchInput } from '@/types/route';
 import { postApi } from './api';
 
-type BackendRisk = 'LOW' | 'MODERATE' | 'HIGH' | 'SEVERE' | 'NO_TRAVEL';
+type BackendRisk = 'LOW' | 'MODERATE' | 'HIGH' | 'SEVERE' | 'NO_TRAVEL' | 'UNKNOWN';
 
 interface BackendCheckpoint {
   id: string;
@@ -31,7 +31,8 @@ interface BackendRoute {
   statistics: {
     severe_miles: number;
     high_miles: number;
-    average_risk_score: number;
+    average_risk_score: number | null;
+    unknown_miles: number;
     maximum_risk_category: BackendRisk;
   };
   safety_status: BackendRisk;
@@ -47,15 +48,23 @@ interface RouteGenerateResponse {
 }
 
 export interface RouteRecommendation {
-  route_id: string;
+  route_id: string | null;
   reason: string;
-  rankings: Array<{ rank: number; route_id: string; contains_no_travel: boolean }>;
+  rankings: Array<{ rank: number; route_id: string; forecast_complete: boolean; contains_no_travel: boolean }>;
   safety_warnings: string[];
   all_routes_have_no_travel: boolean;
 }
 
 function normalizeRisk(risk: BackendRisk): Route['safetyStatus'] {
-  return { LOW: 'Low', MODERATE: 'Moderate', HIGH: 'High', SEVERE: 'Severe', NO_TRAVEL: 'No Travel' }[risk];
+  const labels = {
+    LOW: 'Low',
+    MODERATE: 'Moderate',
+    HIGH: 'High',
+    SEVERE: 'Severe',
+    NO_TRAVEL: 'No Travel',
+    UNKNOWN: 'Unknown',
+  } satisfies Record<BackendRisk, Route['safetyStatus']>;
+  return labels[risk];
 }
 
 function formatEta(iso: string): string {
@@ -66,7 +75,12 @@ function formatEta(iso: string): string {
 
 function normalizeRoute(route: BackendRoute, index: number): Route {
   const color = ['#23c483', '#f4b740', '#5f8df7'][index] || '#5f8df7';
-  const safetyStatus = normalizeRisk(route.safety_status);
+  const forecastComplete = route.statistics.unknown_miles === 0
+    && route.checkpoints.length > 0
+    && route.checkpoints.every((checkpoint) => checkpoint.forecast_available && checkpoint.risk !== 'UNKNOWN');
+  const safetyStatus = !forecastComplete && route.safety_status !== 'NO_TRAVEL'
+    ? 'Unknown'
+    : normalizeRisk(route.safety_status);
   return {
     id: route.id,
     name: route.name,
@@ -78,21 +92,24 @@ function normalizeRoute(route: BackendRoute, index: number): Route {
     highRiskMiles: route.statistics.high_miles,
     averageRisk: route.statistics.average_risk_score,
     safetyStatus,
+    forecastComplete,
     color,
     coordinates: route.geometry.map(([longitude, latitude]) => [latitude, longitude]),
-    summary: safetyStatus === 'No Travel'
-      ? 'No-travel conditions detected along this route.'
-      : `${safetyStatus} overall weather risk.`,
+    summary: !forecastComplete
+      ? 'Weather forecast unavailable at one or more checkpoints.'
+      : safetyStatus === 'No Travel'
+        ? 'No-travel conditions detected along this route.'
+        : `${safetyStatus} overall weather risk.`,
     checkpoints: route.checkpoints.map((checkpoint) => ({
       id: checkpoint.id,
       routeId: checkpoint.route_id,
       name: checkpoint.name,
       miles: checkpoint.miles,
       coordinates: [checkpoint.coordinates[0], checkpoint.coordinates[1]],
-      windMph: checkpoint.wind_mph ?? 0,
-      rainInPerHour: checkpoint.rain_in_per_hour ?? 0,
-      snowInPerHour: checkpoint.snow_in_per_hour ?? 0,
-      risk: normalizeRisk(checkpoint.risk),
+      windMph: checkpoint.wind_mph,
+      rainInPerHour: checkpoint.rain_in_per_hour,
+      snowInPerHour: checkpoint.snow_in_per_hour,
+      risk: checkpoint.forecast_available ? normalizeRisk(checkpoint.risk) : 'Unknown',
       summary: checkpoint.forecast_available
         ? checkpoint.summary
         : 'Forecast unavailable for this checkpoint.',
@@ -107,7 +124,7 @@ function normalizeRoute(route: BackendRoute, index: number): Route {
 }
 
 export async function findSafeRoutes(input: RouteSearchInput): Promise<Route[]> {
-  const result = await postApi<RouteGenerateResponse, Record<string, unknown>>('/routes/generate/', {
+  const result = await postApi<RouteGenerateResponse, Record<string, unknown>>('routes-generate', {
     origin: input.origin,
     destination: input.destination,
     departure_date: input.departureDate,
@@ -120,16 +137,18 @@ export async function findSafeRoutes(input: RouteSearchInput): Promise<Route[]> 
   if (!routes.length) throw new Error('No routes with usable geometry were returned.');
 
   const rankResult = await postApi<{ success: boolean; recommendation: RouteRecommendation }, { routes: BackendRoute[] }>(
-    '/recommendations/rank/',
+    'recommendations-rank',
     { routes: result.routes },
   );
   const recommendedId = rankResult.recommendation.route_id;
-  return [
-    ...routes.filter((route) => route.id === recommendedId),
-    ...routes.filter((route) => route.id !== recommendedId),
-  ];
+  return recommendedId
+    ? [
+      ...routes.filter((route) => route.id === recommendedId),
+      ...routes.filter((route) => route.id !== recommendedId),
+    ]
+    : routes;
 }
 
 export function getRecommendedRoute(routes: Route[]): Route | undefined {
-  return routes[0];
+  return routes.find((route) => route.forecastComplete);
 }

@@ -1,8 +1,8 @@
-import { AlertTriangle, OctagonAlert, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CircleHelp, OctagonAlert, ShieldAlert, ShieldCheck } from 'lucide-react';
 import type { RiskLevel } from '@/types/route';
 import { riskTone } from '@/utils/risk';
 
-const riskIcons = { Low: ShieldCheck, Moderate: AlertTriangle, High: ShieldAlert, Severe: OctagonAlert, 'No Travel': OctagonAlert };
+const riskIcons = { Low: ShieldCheck, Moderate: AlertTriangle, High: ShieldAlert, Severe: OctagonAlert, 'No Travel': OctagonAlert, Unknown: CircleHelp };
 
 interface RiskBadgeProps { risk: RiskLevel; compact?: boolean; }
 

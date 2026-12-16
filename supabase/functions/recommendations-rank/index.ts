@@ -4,17 +4,32 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Client-Info, Apikey',
 };
 
-const RISK_SCORE: Record<string, number> = { LOW: 0, MODERATE: 1, HIGH: 2, SEVERE: 3, NO_TRAVEL: 4 };
+type JsonRecord = Record<string, unknown>;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 }
 
-function hasNoTravel(route: any): boolean {
-  const stats = route?.statistics ?? {};
+function isRecord(value: unknown): value is JsonRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function checkpointsFor(route: JsonRecord): JsonRecord[] {
+  return Array.isArray(route.checkpoints) ? route.checkpoints.filter(isRecord) : [];
+}
+
+function hasNoTravel(route: JsonRecord): boolean {
+  const stats = isRecord(route.statistics) ? route.statistics : {};
   const noTravelMiles = Number(stats.no_travel_miles ?? 0);
-  const checkpoints: any[] = Array.isArray(route?.checkpoints) ? route.checkpoints : [];
+  const checkpoints = checkpointsFor(route);
   return noTravelMiles > 0 || checkpoints.some((c) => c?.risk === 'NO_TRAVEL') || route?.safety_status === 'NO_TRAVEL';
+}
+
+function hasCompleteForecast(route: JsonRecord): boolean {
+  const statistics = isRecord(route.statistics) ? route.statistics : {};
+  const checkpoints = checkpointsFor(route);
+  return Number(statistics.unknown_miles ?? 0) === 0
+    && checkpoints.every((checkpoint) => checkpoint?.forecast_available !== false && checkpoint?.risk !== 'UNKNOWN');
 }
 
 Deno.serve(async (req: Request) => {
@@ -22,11 +37,15 @@ Deno.serve(async (req: Request) => {
   try {
     if (req.method !== 'POST') return json({ success: false, error: { message: 'Use POST.' } }, 405);
 
-    const body = await req.json().catch(() => null);
-    const routes: any[] = Array.isArray(body?.routes) ? body.routes : [];
+    const parsedBody: unknown = await req.json().catch(() => null);
+    const body = isRecord(parsedBody) ? parsedBody : {};
+    const routes = Array.isArray(body.routes) ? body.routes.filter(isRecord) : [];
     if (!routes.length) return json({ success: false, error: { message: 'At least one route is required.' } }, 400);
 
     const ranked = [...routes].sort((a, b) => {
+      const aIncomplete = hasCompleteForecast(a) ? 0 : 1;
+      const bIncomplete = hasCompleteForecast(b) ? 0 : 1;
+      if (aIncomplete !== bIncomplete) return aIncomplete - bIncomplete;
       const aNoTravel = hasNoTravel(a) ? 1 : 0;
       const bNoTravel = hasNoTravel(b) ? 1 : 0;
       if (aNoTravel !== bNoTravel) return aNoTravel - bNoTravel;
@@ -44,14 +63,16 @@ Deno.serve(async (req: Request) => {
       return Number(a?.duration_minutes ?? 0) - Number(b?.duration_minutes ?? 0);
     });
 
-    const safeRoutes = ranked.filter((route) => !hasNoTravel(route));
-    const allHaveNoTravel = safeRoutes.length === 0;
-    const recommended = safeRoutes[0] ?? ranked[0];
+    const completeRoutes = ranked.filter(hasCompleteForecast);
+    const safeRoutes = completeRoutes.filter((route) => !hasNoTravel(route));
+    const allHaveNoTravel = completeRoutes.length > 0 && safeRoutes.length === 0;
+    const recommended = safeRoutes[0] ?? completeRoutes[0] ?? null;
 
     const rankings = ranked.map((route, index) => ({
       rank: index + 1,
       route_id: route?.id,
       route_name: route?.name ?? route?.id,
+      forecast_complete: hasCompleteForecast(route),
       contains_no_travel: hasNoTravel(route),
       severe_miles: route?.statistics?.severe_miles ?? 0,
       high_miles: route?.statistics?.high_miles ?? 0,
@@ -59,18 +80,29 @@ Deno.serve(async (req: Request) => {
       duration_minutes: route?.duration_minutes ?? 0,
     }));
 
-    const noTravelRoutes = ranked.filter(hasNoTravel).map((route) => route?.id);
-    const warnings: string[] = noTravelRoutes.length
-      ? [allHaveNoTravel ? 'All routes contain No Travel segments.' : 'No Travel routes are excluded from recommendation.']
-      : [];
-    const reason = allHaveNoTravel
-      ? 'All routes contain No Travel segments; no route is considered safe.'
-      : 'Lowest severe exposure, then high-risk exposure, average risk, and travel time.';
+    const incompleteRoutes = ranked.filter((route) => !hasCompleteForecast(route));
+    const noTravelRoutes = completeRoutes.filter(hasNoTravel).map((route) => route?.id);
+    const warnings: string[] = [];
+    if (incompleteRoutes.length) {
+      warnings.push(completeRoutes.length
+        ? 'Routes with incomplete forecast data are excluded from recommendation.'
+        : 'No routes have complete forecast data; recommendation withheld.');
+    }
+    if (noTravelRoutes.length) {
+      warnings.push(allHaveNoTravel
+        ? 'All fully forecasted routes contain No Travel segments.'
+        : 'No Travel routes are excluded from recommendation.');
+    }
+    const reason = !completeRoutes.length
+      ? 'No route has complete forecast data; no route is recommended.'
+      : allHaveNoTravel
+        ? 'All fully forecasted routes contain No Travel segments; no route is considered safe.'
+        : 'Lowest severe exposure, then high-risk exposure, average risk, and travel time.';
 
     return json({
       success: true,
       recommendation: {
-        route_id: recommended?.id,
+        route_id: recommended?.id ?? null,
         reason,
         rankings,
         safety_warnings: warnings,
@@ -83,7 +115,7 @@ Deno.serve(async (req: Request) => {
         all_routes_have_no_travel: allHaveNoTravel,
       },
     });
-  } catch (_error) {
+  } catch {
     return json({ success: false, error: { message: 'Ranking failed unexpectedly.' } }, 500);
   }
 });

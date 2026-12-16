@@ -12,10 +12,10 @@ interface WeatherOverviewProps {
 
 export function WeatherOverview({ snapshots, selectedRoute, origin, destination }: WeatherOverviewProps) {
   const current = snapshots[0];
-  const hasForecast = Boolean(current);
-  const wind = current?.windMph ?? 0;
-  const rain = current?.rainInPerHour ?? 0;
-  const risk = current?.risk ?? 'Low';
+  const hasForecast = Boolean(current?.forecastAvailable);
+  const wind = current?.windMph ?? null;
+  const rain = current?.rainInPerHour ?? null;
+  const risk = hasForecast ? current.risk : 'Unknown';
 
   return (
     <section className="weather-overview">
@@ -27,7 +27,7 @@ export function WeatherOverview({ snapshots, selectedRoute, origin, destination 
           <div className="weather-route-icon"><Navigation size={18} /></div>
           <div>
             <h2>{origin || 'Origin'} <ArrowUpRight size={15} /> {destination || 'Destination'}</h2>
-            <p>{hasForecast ? 'Forecast data is available for this corridor.' : 'Syncing the latest forecast for your corridor.'}</p>
+            <p>{hasForecast ? 'Forecast data is available for this point.' : 'Forecast data is unavailable for this point.'}</p>
           </div>
         </div>
         <div className="weather-route-meta">
@@ -41,8 +41,8 @@ export function WeatherOverview({ snapshots, selectedRoute, origin, destination 
           <span>Current conditions</span>
           <strong>{hasForecast ? 'Forecast' : '--'} <small>{hasForecast ? 'Available' : 'Unavailable'}</small></strong>
           <div className="weather-overview-metrics">
-            <span><Wind size={12} />{wind} mph</span>
-            <span><CloudRain size={12} />{rain.toFixed(2)} in/hr</span>
+            <span><Wind size={12} />{wind === null ? '--' : `${wind} mph`}</span>
+            <span><CloudRain size={12} />{rain === null ? '--' : `${rain.toFixed(2)} in/hr`}</span>
           </div>
         </div>
       </div>

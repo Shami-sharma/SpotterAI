@@ -70,12 +70,15 @@ function snapshotAt(hourly: HourlyData, targetMs: number) {
   }
   const nearest = validIndexes.reduce((best, i) => (Math.abs((times[i] as number) - targetMs) < Math.abs((times[best] as number) - targetMs) ? i : best));
   const snowfallCm = valueAt(hourly.snowfall, nearest);
+  const wind = valueAt(hourly.wind_speed_10m, nearest);
+  const rain = valueAt(hourly.precipitation, nearest);
+  const snow = snowfallCm === null ? null : Math.round((snowfallCm / 2.54) * 10000) / 10000;
   return {
-    forecast_available: true,
+    forecast_available: wind !== null && rain !== null && snow !== null,
     timestamp: new Date(times[nearest] as number).toISOString(),
-    wind_speed_mph: valueAt(hourly.wind_speed_10m, nearest),
-    rain_in_per_hour: valueAt(hourly.precipitation, nearest),
-    snow_in_per_hour: snowfallCm === null ? null : Math.round((snowfallCm / 2.54) * 10000) / 10000,
+    wind_speed_mph: wind,
+    rain_in_per_hour: rain,
+    snow_in_per_hour: snow,
     temperature_f: valueAt(hourly.temperature_2m, nearest),
   };
 }
@@ -133,7 +136,7 @@ Deno.serve(async (req: Request) => {
       });
 
     return json({ success: true, latitude, longitude, forecast });
-  } catch (_error) {
+  } catch {
     return json({ success: false, error: { code: 'WEATHER_UNAVAILABLE', message: 'Weather provider is unavailable.' } }, 502);
   }
 });

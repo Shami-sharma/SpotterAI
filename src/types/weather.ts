@@ -5,9 +5,9 @@ export type WeatherLayer = 'wind' | 'rain' | 'snow';
 export interface WeatherSnapshot {
   hour: number;
   label: string;
-  windMph: number;
-  rainInPerHour: number;
-  snowInPerHour: number;
+  windMph: number | null;
+  rainInPerHour: number | null;
+  snowInPerHour: number | null;
   risk: RiskLevel;
   timestamp?: string | null;
   forecastAvailable?: boolean;

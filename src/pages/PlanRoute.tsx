@@ -17,7 +17,7 @@ interface PlanRouteProps {
 }
 
 export function PlanRoute({ routes, selectedRoute, form, onFormChange, onSearch, onRouteSelect, loading, onBack, error }: PlanRouteProps) {
-  const recommendedRoute = routes[0];
+  const recommendedRoute = routes.find((route) => route.forecastComplete);
   const activeRoute = selectedRoute ?? recommendedRoute ?? null;
 
   return (
@@ -33,7 +33,7 @@ export function PlanRoute({ routes, selectedRoute, form, onFormChange, onSearch,
         <div><ShieldAlert size={17} /><span><strong>Load-sensitive rules</strong>Heavy loads receive stricter wind recommendations.</span></div>
         <div><Info size={17} /><span><strong>48-hour visibility</strong>Plan within the provider forecast window.</span></div>
       </div>
-      {recommendedRoute ? (
+      {routes.length > 0 ? (
         <>
           <div className="section-header route-section-header">
             <div><span className="eyebrow">Analysis complete</span><h2>Recommended alternatives</h2></div>
@@ -41,13 +41,13 @@ export function PlanRoute({ routes, selectedRoute, form, onFormChange, onSearch,
           </div>
           <div className="route-card-grid">
             {routes.map((route) => (
-              <RouteCard key={route.id} route={route} recommended={route.id === recommendedRoute.id} selected={route.id === activeRoute?.id} onSelect={() => onRouteSelect(route)} />
+              <RouteCard key={route.id} route={route} recommended={route.id === recommendedRoute?.id} selected={route.id === activeRoute?.id} onSelect={() => onRouteSelect(route)} />
             ))}
           </div>
-          <RouteRecommendation route={recommendedRoute} onView={() => onRouteSelect(recommendedRoute)} />
+          {recommendedRoute && <RouteRecommendation route={recommendedRoute} onView={() => onRouteSelect(recommendedRoute)} />}
         </>
       ) : (
-        <div className="api-empty">{loading ? 'Analyzing route alternatives...' : 'Submit the form to retrieve routes from Django.'}</div>
+        <div className="api-empty">{loading ? 'Analyzing route alternatives...' : 'Submit the form to retrieve live route alternatives.'}</div>
       )}
     </div>
   );

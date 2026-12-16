@@ -1,4 +1,4 @@
-export type RiskLevel = 'Low' | 'Moderate' | 'High' | 'Severe' | 'No Travel';
+export type RiskLevel = 'Low' | 'Moderate' | 'High' | 'Severe' | 'No Travel' | 'Unknown';
 
 export interface Checkpoint {
   id: string;
@@ -6,9 +6,9 @@ export interface Checkpoint {
   name: string;
   miles: number;
   coordinates: [number, number];
-  windMph: number;
-  rainInPerHour: number;
-  snowInPerHour: number;
+  windMph: number | null;
+  rainInPerHour: number | null;
+  snowInPerHour: number | null;
   risk: RiskLevel;
   summary: string;
   latitude?: number;
@@ -28,8 +28,9 @@ export interface Route {
   eta: string;
   severeMiles: number;
   highRiskMiles: number;
-  averageRisk: number;
+  averageRisk: number | null;
   safetyStatus: RiskLevel;
+  forecastComplete: boolean;
   color: string;
   coordinates: [number, number][];
   summary: string;

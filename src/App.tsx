@@ -38,15 +38,26 @@ function App() {
     setError(null);
     try {
       const results = await findSafeRoutes(form);
+      const recommendedRoute = getRecommendedRoute(results);
+      const notices: string[] = [];
       setRoutes(results);
-      setSelectedRoute(getRecommendedRoute(results) ?? null);
+      setSelectedRoute(recommendedRoute ?? null);
+      if (!recommendedRoute) {
+        notices.push('No route has complete forecast data; a recommendation is withheld.');
+      }
       if (results[0]?.checkpoints[0]) {
         const checkpoint = results[0].checkpoints[0];
         if (checkpoint.latitude !== undefined && checkpoint.longitude !== undefined) {
-          const forecast = await getWeatherForecast(checkpoint.latitude, checkpoint.longitude);
-          setWeather(forecast);
+          try {
+            const forecast = await getWeatherForecast(checkpoint.latitude, checkpoint.longitude);
+            setWeather(forecast);
+          } catch (reason: unknown) {
+            const detail = reason instanceof Error ? ` ${reason.message}` : '';
+            notices.push(`Route alternatives loaded, but the point forecast is unavailable.${detail}`);
+          }
         }
       }
+      if (notices.length) setError(notices.join(' '));
     } catch (reason) {
       setRoutes([]);
       setSelectedRoute(null);

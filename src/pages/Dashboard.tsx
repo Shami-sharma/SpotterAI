@@ -23,7 +23,7 @@ interface DashboardProps {
 }
 
 export function Dashboard({ routes, selectedRoute, weather, form, onFormChange, onSearch, onRouteSelect, loading, onPlanRoute, error }: DashboardProps) {
-  const recommendedRoute = routes[0];
+  const recommendedRoute = routes.find((route) => route.forecastComplete);
   const activeRoute = selectedRoute ?? recommendedRoute ?? null;
 
   return (
@@ -38,7 +38,7 @@ export function Dashboard({ routes, selectedRoute, weather, form, onFormChange, 
         <div className="metric-card"><div className="metric-icon metric-blue"><Truck size={18} /></div><div><span>Active trips</span><strong>{routes.length}</strong><small className="trend-neutral">Current route alternatives</small></div></div>
         <div className="metric-card"><div className="metric-icon metric-green"><ShieldCheck size={18} /></div><div><span>Routes protected</span><strong>{routes.length}</strong><small className="trend-neutral">Weather-aware routes</small></div></div>
         <div className="metric-card"><div className="metric-icon metric-amber"><Wind size={18} /></div><div><span>Weather alerts</span><strong>{routes.reduce((count, route) => count + (route.safetyStatus === 'Severe' || route.safetyStatus === 'No Travel' ? 1 : 0), 0)}</strong><small className="trend-neutral">Severe or no-travel alternatives</small></div></div>
-        <div className="metric-card"><div className="metric-icon metric-sky"><CloudSun size={18} /></div><div><span>Avg. risk score</span><strong>{activeRoute?.averageRisk.toFixed(1) ?? '--'}<span className="metric-out-of"> / 5</span></strong><small className="trend-neutral">Selected route</small></div></div>
+        <div className="metric-card"><div className="metric-icon metric-sky"><CloudSun size={18} /></div><div><span>Avg. risk score</span><strong>{activeRoute?.averageRisk == null ? '--' : activeRoute.averageRisk.toFixed(1)}<span className="metric-out-of"> / 4</span></strong><small className="trend-neutral">Selected route</small></div></div>
       </div>
       <RouteForm value={form} onChange={onFormChange} onSubmit={onSearch} loading={loading} />
       <div className="section-header route-section-header">
@@ -49,15 +49,15 @@ export function Dashboard({ routes, selectedRoute, weather, form, onFormChange, 
         <>
           <div className="route-card-grid">
             {routes.map((route) => (
-              <RouteCard key={route.id} route={route} recommended={route.id === recommendedRoute.id} selected={route.id === activeRoute?.id} onSelect={() => onRouteSelect(route)} />
+              <RouteCard key={route.id} route={route} recommended={route.id === recommendedRoute?.id} selected={route.id === activeRoute?.id} onSelect={() => onRouteSelect(route)} />
             ))}
           </div>
-          <RouteRecommendation route={recommendedRoute} onView={() => onRouteSelect(recommendedRoute)} />
+          {recommendedRoute && <RouteRecommendation route={recommendedRoute} onView={() => onRouteSelect(recommendedRoute)} />}
           <RouteMap routes={routes} selectedRoute={activeRoute} onRouteSelect={onRouteSelect} />
           <div className="dashboard-lower-grid"><WeatherHeatmap snapshots={weather} /><RouteComparison routes={routes} onSelect={onRouteSelect} /></div>
         </>
       ) : (
-        <div className="api-empty">No routes loaded yet. Submit the route planner to query Django.</div>
+        <div className="api-empty">No routes loaded yet. Submit the route planner to retrieve alternatives.</div>
       )}
     </div>
   );
