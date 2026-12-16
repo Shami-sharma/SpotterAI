@@ -93,7 +93,10 @@ class WeatherService:
             nearest = min(valid_indexes, key=lambda i: abs(parsed[i] - target))
             value = values_at(nearest)
             results.append({
-                "forecast_available": True,
+                "forecast_available": all(
+                    value[key] is not None
+                    for key in ("wind_speed_mph", "rain_in_per_hour", "snow_in_per_hour")
+                ),
                 "timestamp": parsed[nearest].isoformat(),
                 **value,
             })
@@ -178,6 +181,6 @@ class WeatherService:
         elif 45 <= wind_mph < 55 and load_lbs > 30000:
             required = "NO_TRAVEL"
         elif 35 <= wind_mph < 45 and load_lbs > 40000:
-            if RISK_RANK[risk] < RISK_RANK["SEVERE"]:
+            if RISK_RANK.get(risk, -1) < RISK_RANK["SEVERE"]:
                 required = "SEVERE"
-        return max((required, risk), key=lambda value: RISK_RANK[value])
+        return max((required, risk), key=lambda value: RISK_RANK.get(value, -1))

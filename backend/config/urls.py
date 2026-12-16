@@ -14,5 +14,5 @@ urlpatterns = [
     path("api/health/", health),
     path("api/routes/", include("routing.urls")),
     path("api/weather/", include("weather.urls")),
-    path("api/recommendations/", include("recommendations.urls")),
+    path("api/recommendations/", include("recommendations.urls")), 
 ]

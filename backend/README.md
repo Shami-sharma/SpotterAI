@@ -1,6 +1,8 @@
 # Spotter AI Backend
 
-Production-oriented Django REST API for weather-aware truck route planning.
+Standalone Django REST API for weather-aware truck route planning. The current
+React frontend calls Supabase Edge Functions and does not send requests to this
+Django API.
 
 ## Overview
 

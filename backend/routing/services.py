@@ -175,13 +175,17 @@ class RouteGenerationService:
             wind = weather_value.get("wind_speed_mph")
             rain = weather_value.get("rain_in_per_hour")
             snow = weather_value.get("snow_in_per_hour")
+            forecast_available = weather_value.get("forecast_available", False)
             wind_risk = weather.classify_wind(wind)
             rain_risk = weather.classify_rain(rain)
             snow_risk = weather.classify_snow(snow)
-            risk = weather.combined_risk(wind_risk, rain_risk, snow_risk)
+            risk = (
+                weather.combined_risk(wind_risk, rain_risk, snow_risk)
+                if forecast_available
+                else "UNKNOWN"
+            )
             risk = weather.apply_load_rule(risk, wind, load_lbs)
 
-            forecast_available = weather_value.get("forecast_available", False)
             checkpoints.append({
                 "id": f"{route_id}_checkpoint_{index}",
                 "route_id": route_id,
@@ -207,20 +211,24 @@ class RouteGenerationService:
         return checkpoints
 
     def calculate_statistics(self, total_distance_miles, checkpoints):
-        totals = {key: 0.0 for key in ("LOW", "MODERATE", "HIGH", "SEVERE", "NO_TRAVEL")}
+        totals = {key: 0.0 for key in ("LOW", "MODERATE", "HIGH", "SEVERE", "NO_TRAVEL", "UNKNOWN")}
         previous = 0.0
-        segment_risks = []
+        unknown_miles = 0.0
         for checkpoint in checkpoints:
             distance = checkpoint["distance_from_origin_miles"]
             segment = max(0.0, distance - previous)
             risk = checkpoint["risk"]
+            if not checkpoint.get("forecast_available", True):
+                unknown_miles += segment
             totals[risk] += segment
-            segment_risks.append((segment, risk))
             previous = distance
 
         final_segment = max(0.0, total_distance_miles - previous)
         if final_segment > 0 and checkpoints:
-            totals[checkpoints[-1]["risk"]] += final_segment
+            final_checkpoint = checkpoints[-1]
+            totals[final_checkpoint["risk"]] += final_segment
+            if not final_checkpoint.get("forecast_available", True):
+                unknown_miles += final_segment
 
         risk_miles = sum(totals.values())
         if risk_miles < total_distance_miles:
@@ -232,9 +240,9 @@ class RouteGenerationService:
 
         score = sum(
             miles * self.RISK_SCORE[risk]
-            for risk, miles in ((key, totals[key]) for key in totals)
-        ) / total_distance_miles if total_distance_miles else 0
-        max_risk = "LOW"
+            for risk, miles in ((key, totals[key]) for key in totals if key != "UNKNOWN")
+        ) / total_distance_miles if total_distance_miles and not unknown_miles else None
+        max_risk = "UNKNOWN" if unknown_miles > 0 else "LOW"
         for risk in ("MODERATE", "HIGH", "SEVERE", "NO_TRAVEL"):
             if totals[risk] > 0:
                 max_risk = risk
@@ -245,6 +253,7 @@ class RouteGenerationService:
             "high_miles": round(totals["HIGH"], 2),
             "severe_miles": round(totals["SEVERE"], 2),
             "no_travel_miles": round(totals["NO_TRAVEL"], 2),
-            "average_risk_score": round(score, 2),
+            "unknown_miles": round(unknown_miles, 2),
+            "average_risk_score": round(score, 2) if score is not None else None,
             "maximum_risk_category": max_risk,
         }

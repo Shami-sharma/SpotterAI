@@ -32,6 +32,14 @@ class RouteStatisticsTests(SimpleTestCase):
         ))
         self.assertEqual(round(total, 2), 50)
 
+    def test_incomplete_forecast_is_reported_as_unknown(self):
+        stats = RouteGenerationService().calculate_statistics(50, [
+            {"distance_from_origin_miles": 50, "risk": "UNKNOWN", "forecast_available": False},
+        ])
+        self.assertEqual(stats["unknown_miles"], 50)
+        self.assertIsNone(stats["average_risk_score"])
+        self.assertEqual(stats["maximum_risk_category"], "UNKNOWN")
+
 
 class RouteAPITests(APITestCase):
     def test_health_endpoint(self):

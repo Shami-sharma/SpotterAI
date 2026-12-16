@@ -55,6 +55,21 @@ class WeatherRiskTests(SimpleTestCase):
         self.assertTrue(result["forecast_available"])
         self.assertEqual(result["wind_speed_mph"], 30)
 
+    def test_parse_forecast_marks_missing_risk_metric_unavailable(self):
+        data = {
+            "hourly": {
+                "time": ["2026-12-06T10:00"],
+                "wind_speed_10m": [20],
+                "precipitation": [None],
+                "snowfall": [0],
+                "temperature_2m": [40],
+            }
+        }
+        target = datetime(2026, 12, 6, 10, 0, tzinfo=timezone.utc)
+        result = self.weather.parse_forecast(data, [target])[0]
+        self.assertFalse(result["forecast_available"])
+        self.assertIsNone(result["rain_in_per_hour"])
+
 
 class WeatherAPITests(APITestCase):
     @patch("weather.services.WeatherService._get")
