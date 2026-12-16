@@ -82,20 +82,24 @@ function interpolateCoordinate(coordinates: [number, number][], targetMiles: num
 
 async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
   const response = await fetch(url, init);
-  if (!response.ok) throw new Error(`Provider responded ${response.status}`);
+  if (!response.ok) throw new Error(`${new URL(url).host} responded ${response.status}`);
   return response.json();
 }
 
 async function geocode(query: string): Promise<[number, number]> {
-  const url = new URL('https://nominatim.openstreetmap.org/search');
-  url.searchParams.set('q', query);
+  const url = new URL('https://geocoding-api.open-meteo.com/v1/search');
+  url.searchParams.set('name', query);
+  url.searchParams.set('count', '1');
+  url.searchParams.set('language', 'en');
   url.searchParams.set('format', 'json');
-  url.searchParams.set('limit', '1');
-  const data = await fetchJson(url.toString(), { headers: { 'User-Agent': 'SpotterAI/1.0' } });
-  const results = Array.isArray(data) ? data.filter(isRecord) : [];
-  if (!results.length) throw new Error(`No geocoding result found for '${query}'.`);
-  const longitude = Number(results[0].lon);
-  const latitude = Number(results[0].lat);
+  const data = await fetchJson(url.toString());
+  const results = isRecord(data) && Array.isArray(data.results)
+    ? data.results.filter(isRecord)
+    : [];
+  const result = results[0];
+  if (!result) throw new Error(`No geocoding result found for '${query}'.`);
+  const longitude = Number(result.longitude);
+  const latitude = Number(result.latitude);
   if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) {
     throw new Error(`Geocoding provider returned invalid coordinates for '${query}'.`);
   }
@@ -301,7 +305,7 @@ Deno.serve(async (req: Request) => {
     const [originPoint, destinationPoint] = await Promise.all([geocode(origin), geocode(destination)]);
     const coordinatesParam = `${originPoint[0]},${originPoint[1]};${destinationPoint[0]},${destinationPoint[1]}`;
     const routingData = await fetchJson(
-      `https://router.project-osrm.org/route/v1/driving/${encodeURIComponent(coordinatesParam)}?alternatives=true&steps=false&geometries=geojson&overview=full`,
+      `https://router.project-osrm.org/route/v1/driving/${coordinatesParam}?alternatives=true&steps=false&geometries=geojson&overview=full`,
     );
     const providerRoutes = isRecord(routingData) && Array.isArray(routingData.routes)
       ? routingData.routes.filter(isRecord)
